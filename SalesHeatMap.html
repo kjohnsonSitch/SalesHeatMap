@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Situation | Revenue Dashboard</title>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+
+    <style>
+        /* Situation Brand Colors & Variables */
+        :root {
+            --dark-green: #0A2418;
+            --mid-green: #3BB982;
+            --light-green: #e6f7ef;
+            --text-white: #FFFFFF;
+            --text-dark: #333333;
+            --gray-bg: #f5f5f5;
+            --border-color: #ddd;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            font-family: 'IBM Plex Sans', 'Roboto', sans-serif;
+            background-color: var(--gray-bg);
+            color: var(--text-dark);
+            overflow: hidden;
+        }
+
+        /* Layout Structure */
+        #app-container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        /* HEADER */
+        header {
+            background-color: var(--dark-green);
+            color: var(--text-white);
+            padding: 0 2rem;
+            height: 70px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 4px solid var(--mid-green);
+            flex-shrink: 0;
+        }
+
+        .brand-logo {
+            font-weight: 700;
+            font-size: 1.5rem;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+        }
+        .brand-logo span { color: var(--mid-green); }
+
+        /* TABS */
+        .tabs {
+            display: flex;
+            gap: 20px;
+            height: 100%;
+        }
+
+        .tab-btn {
+            background: none;
+            border: none;
+            color: rgba(255,255,255,0.6);
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            height: 100%;
+            padding: 0 10px;
+            position: relative;
+            transition: color 0.2s;
+        }
+
+        .tab-btn:hover { color: white; }
+        
+        .tab-btn.active {
+            color: white;
+            border-bottom: 4px solid white; /* Active indicator */
+            margin-bottom: -4px; /* Align with header border */
+        }
+
+        /* CONTENT AREA */
+        #content-area {
+            flex-grow: 1;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .view-section {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            display: none; /* Hidden by default */
+            flex-direction: column;
+        }
+
+        .view-section.active {
+            display: flex;
+        }
+
+        /* CONTROLS BAR */
+        .controls-bar {
+            background: white;
+            padding: 1rem 2rem;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            flex-wrap: wrap;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            z-index: 10;
+        }
+
+        .file-upload-btn {
+            background-color: var(--mid-green);
+            color: var(--dark-green);
+            padding: 8px 16px;
+            border-radius: 4px;
+            font-weight: 700;
+            cursor: pointer;
+            text-transform: uppercase;
+            font-size: 0.85rem;
+            display: inline-flex;
+            align-items: center;
+            transition: background 0.2s;
+        }
+        .file-upload-btn:hover { background-color: #2da16f; color: white; }
+        input[type="file"] { display: none; }
+
+        .kpi-group {
+            display: flex;
+            gap: 15px;
+            margin-left: auto;
+        }
+        .kpi-card {
+            background: var(--light-green);
+            border: 1px solid var(--mid-green);
+            padding: 8px 15px;
+            border-radius: 4px;
+            min-width: 120px;
+        }
+        .kpi-label { font-size: 0.75rem; color: #555; text-transform: uppercase; letter-spacing: 0.5px; }
+        .kpi-value { font-size: 1.1rem; font-weight: 700; color: var(--dark-green); }
+
+        .filter-group {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        .filter-select {
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            min-width: 150px;
+            font-family: inherit;
+        }
+
+        /* MAP VIEW SPECIFICS */
+        #map {
+            flex-grow: 1;
+            width: 100%;
+            background: #e5e5e5;
+        }
+        
+        .zoom-message {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255,255,255,0.9);
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            z-index: 900;
+            pointer-events: none;
+            color: var(--dark-green);
+            font-weight: 500;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .zoom-message.visible { opacity: 1; }
+
+        /* TABLE VIEW SPECIFICS */
+        .table-container {
+            flex-grow: 1;
+            overflow: auto;
+            padding: 20px;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        
+        th {
+            background-color: var(--dark-green);
+            color: white;
+            text-align: left;
+            padding: 12px;
+            position: sticky;
+            top: 0;
+            font-weight: 600;
+            font-size: 0.9rem;
+            cursor: pointer; /* Clickable */
+            user-select: none; /* Prevent text selection */
+            transition: background-color 0.2s;
+        }
+
+        th:hover {
+            background-color: #1a3b2b; /* Slightly lighter dark green */
+        }
+        
+        /* Sort Indicator Icons */
+        th span.sort-icon {
+            margin-left: 8px;
+            font-size: 0.8em;
+            opacity: 0.5;
+        }
+        th.sorted-asc span.sort-icon::after { content: "▲"; opacity: 1; }
+        th.sorted-desc span.sort-icon::after { content: "▼"; opacity: 1; }
+        
+        td {
+            padding: 10px 12px;
+            border-bottom: 1px solid #eee;
+            font-size: 0.9rem;
+        }
+        
+        tr:hover { background-color: var(--light-green); }
+
+        /* Legend */
+        .info.legend {
+            background: white;
+            padding: 10px;
+            border-radius: 4px;
+            box-shadow: 0 1px 5px rgba(0,0,0,0.2);
+            line-height: 1.5;
+            color: #333;
+            font-size: 12px;
+        }
+        .legend-item { display: flex; align-items: center; margin-bottom: 3px; }
+        .legend-color { width: 18px; height: 18px; margin-right: 8px; opacity: 0.8; }
+
+        /* Loading Overlay */
+        #loading-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255,255,255,0.9);
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        #loading-overlay.visible { opacity: 1; pointer-events: all; }
+        .spinner {
+            width: 40px; height: 40px;
+            border: 4px solid var(--mid-green);
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+    </style>
+</head>
+<body>
+
+<div id="app-container">
+    <header>
+        <div class="brand-logo">Situation <span>Interactive</span></div>
+        <div class="tabs">
+            <button class="tab-btn active" onclick="switchTab('map')">Map View</button>
+            <button class="tab-btn" onclick="switchTab('table')">Data Table</button>
+        </div>
+    </header>
+
+    <!-- Controls Bar -->
+    <div class="controls-bar">
+        <label class="file-upload-btn">
+            Upload CSV
+            <input type="file" id="csvFile" accept=".csv" />
+        </label>
+
+        <div class="filter-group">
+            <select id="stateFilter" class="filter-select" disabled>
+                <option value="all">All States</option>
+            </select>
+            <select id="cityFilter" class="filter-select" disabled>
+                <option value="all">All Cities</option>
+            </select>
+        </div>
+
+        <div class="kpi-group">
+            <div class="kpi-card">
+                <div class="kpi-label">Total Revenue</div>
+                <div class="kpi-value" id="totalRevenue">$0</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Total Tickets</div>
+                <div class="kpi-value" id="totalTickets">0</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="content-area">
+        <!-- Map View -->
+        <div id="view-map" class="view-section active">
+            <div id="map"></div>
+            <div id="zoom-msg" class="zoom-message">Zoom in to see Zip Code Boundaries</div>
+        </div>
+
+        <!-- Table View -->
+        <div id="view-table" class="view-section">
+            <div class="table-container">
+                <table id="dataTable">
+                    <thead>
+                        <tr>
+                            <th onclick="sortTable('state')">State <span class="sort-icon"></span></th>
+                            <th onclick="sortTable('city')">City <span class="sort-icon"></span></th>
+                            <th onclick="sortTable('zip')">Zip Code <span class="sort-icon"></span></th>
+                            <th onclick="sortTable('tickets')">Tickets <span class="sort-icon"></span></th>
+                            <th onclick="sortTable('revenue')">Revenue <span class="sort-icon"></span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td colspan="5" style="text-align:center; color:#999;">Upload data to view details</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="loading-overlay">
+    <div class="spinner"></div>
+    <div style="margin-top: 15px; font-weight: 500; color: var(--dark-green);" id="loading-text">Loading...</div>
+</div>
+
+<!-- Libraries -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<!-- Leaflet Heatmap Plugin -->
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+<script src="https://unpkg.com/papaparse@5.4.1/papaparse.min.js"></script>
+<script src="https://unpkg.com/chroma-js@2.4.2/chroma.min.js"></script>
+
+<script>
+    // --- Global State ---
+    let map;
+    let heatLayer; // Low zoom layer
+    let polyLayerGroup; // High zoom layer (polygons)
+    
+    let rawData = [];
+    let filteredData = [];
+    let sortState = { column: null, direction: 'asc' }; // Table Sorting State
+    
+    // Lookups
+    let zipGeoMap = new Map(); // Zip -> {lat, lng}
+    let stateGeoCache = new Map(); // State Code -> GeoJSON FeatureCollection
+    
+    let legend;
+    let zoomDebounceTimer;
+
+    // --- Configuration ---
+    const POLYGON_ZOOM_THRESHOLD = 8; // Zoom level to switch from Heatmap to Polygons
+
+    // Zip Code Centroids (Lat/Lon) - fallback if primary fails
+    const ZIP_COORD_URLS = [
+        'https://gist.githubusercontent.com/erichurst/7882666/raw/US%20Zip%20Codes%20from%202013%20Government%20Data',
+        'https://gist.githubusercontent.com/steinbring/c0cdb3c72ad58e63c95d9c9b6b2851cb/raw/zipCodeToLatLong.csv'
+    ];
+
+    // State Shapefiles Base URL
+    const STATE_GEOJSON_BASE = 'https://raw.githubusercontent.com/OpenDataDE/State-zip-code-GeoJSON/master/';
+    // Map State Code to Filename pattern
+    const STATE_NAMES = {
+        'AL': 'al_alabama', 'AK': 'ak_alaska', 'AZ': 'az_arizona', 'AR': 'ar_arkansas', 'CA': 'ca_california',
+        'CO': 'co_colorado', 'CT': 'ct_connecticut', 'DE': 'de_delaware', 'FL': 'fl_florida', 'GA': 'ga_georgia',
+        'HI': 'hi_hawaii', 'ID': 'id_idaho', 'IL': 'il_illinois', 'IN': 'in_indiana', 'IA': 'ia_iowa',
+        'KS': 'ks_kansas', 'KY': 'ky_kentucky', 'LA': 'la_louisiana', 'ME': 'me_maine', 'MD': 'md_maryland',
+        'MA': 'ma_massachusetts', 'MI': 'mi_michigan', 'MN': 'mn_minnesota', 'MS': 'ms_mississippi', 'MO': 'mo_missouri',
+        'MT': 'mt_montana', 'NE': 'ne_nebraska', 'NV': 'nv_nevada', 'NH': 'nh_new_hampshire', 'NJ': 'nj_new_jersey',
+        'NM': 'nm_new_mexico', 'NY': 'ny_new_york', 'NC': 'nc_north_carolina', 'ND': 'nd_north_dakota', 'OH': 'oh_ohio',
+        'OK': 'ok_oklahoma', 'OR': 'or_oregon', 'PA': 'pa_pennsylvania', 'RI': 'ri_rhode_island', 'SC': 'sc_south_carolina',
+        'SD': 'sd_south_dakota', 'TN': 'tn_tennessee', 'TX': 'tx_texas', 'UT': 'ut_utah', 'VT': 'vt_vermont',
+        'VA': 'va_virginia', 'WA': 'wa_washington', 'WV': 'wv_west_virginia', 'WI': 'wi_wisconsin', 'WY': 'wy_wyoming',
+        'DC': 'dc_district_of_columbia'
+    };
+
+    // --- Initialization ---
+    document.addEventListener('DOMContentLoaded', () => {
+        initMap();
+        setupEvents();
+        loadZipCoordinates(0); // Load lat/lon db
+    });
+
+    function initMap() {
+        map = L.map('map', {
+            center: [39.8283, -98.5795], // Center of US
+            zoom: 4,
+            zoomControl: false,
+            preferCanvas: true // Critical for performance
+        });
+        L.control.zoom({ position: 'topright' }).addTo(map);
+        
+        // Light basemap
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; OpenStreetMap &copy; CARTO',
+            subdomains: 'abcd',
+            maxZoom: 19
+        }).addTo(map);
+
+        polyLayerGroup = L.layerGroup().addTo(map);
+        
+        // Dynamic Update Listener
+        map.on('moveend zoomend', () => {
+            clearTimeout(zoomDebounceTimer);
+            zoomDebounceTimer = setTimeout(updateMapVisualization, 300); // Debounce updates
+        });
+    }
+
+    function setupEvents() {
+        document.getElementById('csvFile').addEventListener('change', handleFileUpload);
+        document.getElementById('stateFilter').addEventListener('change', applyFilters);
+        document.getElementById('cityFilter').addEventListener('change', applyFilters);
+    }
+
+    function switchTab(tabId) {
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+        event.target.classList.add('active');
+        document.querySelectorAll('.view-section').forEach(view => view.classList.remove('active'));
+        document.getElementById('view-' + tabId).classList.add('active');
+        if (tabId === 'map' && map) map.invalidateSize();
+    }
+
+    // --- Data Loading ---
+    function showLoading(msg) {
+        document.getElementById('loading-text').innerText = msg;
+        document.getElementById('loading-overlay').classList.add('visible');
+    }
+    function hideLoading() {
+        document.getElementById('loading-overlay').classList.remove('visible');
+    }
+
+    function loadZipCoordinates(index) {
+        if (index >= ZIP_COORD_URLS.length) {
+            console.warn("Zip DB failed. Map accuracy may be reduced.");
+            return;
+        }
+        fetch(ZIP_COORD_URLS[index])
+            .then(r => r.ok ? r.text() : Promise.reject())
+            .then(txt => {
+                Papa.parse(txt, {
+                    header: false, skipEmptyLines: true,
+                    complete: (res) => {
+                        res.data.forEach(row => {
+                            if (row.length < 3) return;
+                            let zip = row[0].toString().trim();
+                            while(zip.length < 5) zip = "0" + zip;
+                            const lat = parseFloat(row[1]);
+                            const lng = parseFloat(row[2]);
+                            if (!isNaN(lat)) zipGeoMap.set(zip, {lat, lng});
+                        });
+                        console.log("Zip Database Loaded: " + zipGeoMap.size + " entries");
+                    }
+                });
+            })
+            .catch(() => loadZipCoordinates(index + 1));
+    }
+
+    // --- CSV Processing ---
+    function handleFileUpload(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        showLoading("Parsing Data...");
+        Papa.parse(file, {
+            header: true, skipEmptyLines: true,
+            complete: (results) => {
+                processRawData(results.data);
+                hideLoading();
+            },
+            error: () => { alert("Error parsing CSV"); hideLoading(); }
+        });
+    }
+
+    function processRawData(data) {
+        rawData = [];
+        data.forEach(row => {
+            const zipRaw = row['Postal Code'] || row['Zip'] || row['ZIP'];
+            const revRaw = row['Dollars'] || row['Revenue'] || row['Amount'];
+            const tixRaw = row['Paid Tickets '] || row['Paid Tickets'] || row['Tickets'] || row['Qty']; // Handle varying whitespace
+            const state = row['State'] || row['St'];
+            const city = row['City'];
+
+            if (zipRaw && revRaw) {
+                let zip = zipRaw.toString().trim().split('-')[0];
+                while(zip.length < 5) zip = "0" + zip;
+                
+                const revenue = parseFloat(revRaw.replace(/[$,\s]/g, ''));
+                
+                // Robust number cleaning for tickets
+                let tickets = 0;
+                if (tixRaw) {
+                    tickets = parseFloat(tixRaw.toString().replace(/[,]/g, ''));
+                }
+
+                if (!isNaN(revenue)) {
+                    rawData.push({
+                        zip, 
+                        state: state ? state.trim().toUpperCase() : 'UNK', 
+                        city: city ? city.trim().toUpperCase() : 'UNK', 
+                        revenue, 
+                        tickets: isNaN(tickets) ? 0 : tickets
+                    });
+                }
+            }
+        });
+        populateFilters();
+        applyFilters();
+    }
+
+    function populateFilters() {
+        const states = new Set();
+        const cities = new Set();
+        rawData.forEach(d => {
+            if(d.state && d.state.length === 2) states.add(d.state);
+            if(d.city) cities.add(d.city);
+        });
+        const stateSelect = document.getElementById('stateFilter');
+        const citySelect = document.getElementById('cityFilter');
+        stateSelect.innerHTML = '<option value="all">All States</option>';
+        citySelect.innerHTML = '<option value="all">All Cities</option>';
+        Array.from(states).sort().forEach(s => stateSelect.add(new Option(s, s)));
+        Array.from(cities).sort().forEach(c => citySelect.add(new Option(c, c)));
+        stateSelect.disabled = false;
+        citySelect.disabled = false;
+    }
+
+    // --- Core Filtering ---
+    function applyFilters() {
+        const selectedState = document.getElementById('stateFilter').value;
+        const selectedCity = document.getElementById('cityFilter').value;
+
+        filteredData = rawData.filter(d => {
+            const matchState = (selectedState === 'all' || d.state === selectedState);
+            const matchCity = (selectedCity === 'all' || d.city === selectedCity);
+            return matchState && matchCity;
+        });
+
+        updateKPIs();
+        renderTable();
+        
+        // Reset Map View
+        if (selectedState !== 'all') {
+            updateMapVisualization(true); 
+        } else {
+            updateMapVisualization();
+        }
+    }
+
+    function updateKPIs() {
+        const totalRev = filteredData.reduce((acc, curr) => acc + curr.revenue, 0);
+        const totalTix = filteredData.reduce((acc, curr) => acc + curr.tickets, 0);
+        document.getElementById('totalRevenue').innerText = '$' + totalRev.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0});
+        document.getElementById('totalTickets').innerText = totalTix.toLocaleString();
+    }
+
+    // --- TABLE SORTING & RENDERING ---
+
+    function sortTable(column) {
+        const ths = document.querySelectorAll('#dataTable th');
+        
+        // Check direction
+        if (sortState.column === column) {
+            // Toggle
+            sortState.direction = sortState.direction === 'asc' ? 'desc' : 'asc';
+        } else {
+            // New column, default asc
+            sortState.column = column;
+            sortState.direction = 'asc';
+        }
+
+        // Update Header Styles
+        ths.forEach(th => {
+            th.classList.remove('sorted-asc', 'sorted-desc');
+            if (th.innerText.toLowerCase().includes(column.replace('zip','zip code'))) { // Fuzzy match for simple columns
+                 // Note: Simple lookup based on onclick attr might be safer if headers change text
+            }
+        });
+        
+        // Highlight active header
+        // We find the TH by the onclick attribute to be safe
+        const activeTh = document.querySelector(`th[onclick="sortTable('${column}')"]`);
+        if (activeTh) {
+            activeTh.classList.add(sortState.direction === 'asc' ? 'sorted-asc' : 'sorted-desc');
+        }
+
+        // Perform Sort
+        filteredData.sort((a, b) => {
+            let valA = a[column];
+            let valB = b[column];
+
+            // Numeric sort for metrics
+            if (column === 'revenue' || column === 'tickets') {
+                return sortState.direction === 'asc' ? valA - valB : valB - valA;
+            }
+            
+            // String sort for labels
+            // Handle potential nulls
+            valA = valA ? valA.toString().toLowerCase() : '';
+            valB = valB ? valB.toString().toLowerCase() : '';
+            
+            if (valA < valB) return sortState.direction === 'asc' ? -1 : 1;
+            if (valA > valB) return sortState.direction === 'asc' ? 1 : -1;
+            return 0;
+        });
+
+        renderTable();
+    }
+
+    function renderTable() {
+        const tbody = document.querySelector('#dataTable tbody');
+        tbody.innerHTML = '';
+        
+        // Only render first 200 rows for performance, unless filtered list is small
+        // Or implement simple pagination? Infinite scroll is nicer but complex.
+        // We'll render first 500.
+        const displayLimit = 500;
+        const displayData = filteredData.slice(0, displayLimit); 
+
+        displayData.forEach(d => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td>${d.state}</td><td>${d.city}</td><td>${d.zip}</td><td>${d.tickets}</td><td>$${d.revenue.toLocaleString()}</td>`;
+            tbody.appendChild(tr);
+        });
+        
+        if (filteredData.length > displayLimit) {
+            tbody.innerHTML += `<tr><td colspan="5" style="text-align:center;color:#888; font-style:italic;">... Showing top ${displayLimit} of ${filteredData.length} rows ...</td></tr>`;
+        } else if (filteredData.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:#888;">No data matches filter</td></tr>`;
+        }
+    }
+
+    // --- Adaptive Map Visualization ---
+    
+    async function updateMapVisualization(forceUpdate = false) {
+        if (!map || filteredData.length === 0) return;
+
+        const zoom = map.getZoom();
+        const bounds = map.getBounds();
+        const selectedState = document.getElementById('stateFilter').value;
+
+        const usePolygons = zoom >= POLYGON_ZOOM_THRESHOLD || selectedState !== 'all';
+
+        const msg = document.getElementById('zoom-msg');
+        if (!usePolygons) msg.classList.add('visible');
+        else msg.classList.remove('visible');
+
+        const maxRev = filteredData.reduce((max, d) => Math.max(max, d.revenue), 0);
+        const colorScale = chroma.scale(['#f7fcf5', '#3BB982', '#0A2418']).domain([0, maxRev * 0.6, maxRev]);
+
+        if (!usePolygons) {
+            polyLayerGroup.clearLayers(); // Hide polygons
+            if (!heatLayer) {
+                const heatPoints = [];
+                filteredData.forEach(d => {
+                    const coords = zipGeoMap.get(d.zip);
+                    if (coords && bounds.contains([coords.lat, coords.lng])) {
+                        let intensity = d.revenue / maxRev; 
+                        if (intensity < 0.1) intensity = 0.1; 
+                        heatPoints.push([coords.lat, coords.lng, intensity]); 
+                    }
+                });
+
+                heatLayer = L.heatLayer(heatPoints, {
+                    radius: 20,
+                    blur: 15,
+                    maxZoom: 10,
+                    gradient: {0.4: '#3BB982', 1.0: '#0A2418'}
+                }).addTo(map);
+            } else {
+                if (forceUpdate) {
+                     map.removeLayer(heatLayer);
+                     heatLayer = null; 
+                     updateMapVisualization(); 
+                     return;
+                }
+                if (!map.hasLayer(heatLayer)) heatLayer.addTo(map);
+            }
+            updateLegend(colorScale, maxRev);
+            return;
+        }
+
+        if (usePolygons) {
+            if (heatLayer) map.removeLayer(heatLayer); 
+
+            const visibleStates = new Set();
+            
+            if (selectedState !== 'all') {
+                visibleStates.add(selectedState);
+            } else {
+                for (const d of filteredData) {
+                    const coords = zipGeoMap.get(d.zip);
+                    if (coords && bounds.contains([coords.lat, coords.lng])) {
+                        if (d.state && STATE_NAMES[d.state]) {
+                            visibleStates.add(d.state);
+                        }
+                    }
+                }
+            }
+            
+            console.log("Detected Visible States:", Array.from(visibleStates));
+
+            if (forceUpdate) polyLayerGroup.clearLayers();
+
+            const statesToLoad = Array.from(visibleStates);
+            
+            if (statesToLoad.length > 0) {
+                const needsFetch = statesToLoad.some(s => !stateGeoCache.has(s));
+                if (needsFetch) showLoading("Loading state boundaries...");
+            }
+
+            for (const stateCode of statesToLoad) {
+                await loadAndRenderState(stateCode, colorScale);
+            }
+            
+            hideLoading();
+            updateLegend(colorScale, maxRev);
+        }
+    }
+
+    async function loadAndRenderState(stateCode, colorScale) {
+        let isRendered = false;
+        polyLayerGroup.eachLayer(l => {
+            if (l.options.stateCode === stateCode) isRendered = true;
+        });
+        if (isRendered) return; 
+
+        let geoData = stateGeoCache.get(stateCode);
+        
+        if (!geoData) {
+            const fileName = STATE_NAMES[stateCode] + '_zip_codes_geo.min.json';
+            const url = STATE_GEOJSON_BASE + fileName;
+            try {
+                const res = await fetch(url);
+                if (!res.ok) throw new Error("404");
+                geoData = await res.json();
+                stateGeoCache.set(stateCode, geoData);
+            } catch (e) {
+                console.warn(`Could not load shape for ${stateCode}`);
+                return;
+            }
+        }
+
+        const zipRevenue = new Map();
+        filteredData.forEach(d => {
+            if (d.state === stateCode) {
+                zipRevenue.set(d.zip, (zipRevenue.get(d.zip)||0) + d.revenue);
+            }
+        });
+
+        const geoJsonLayer = L.geoJson(geoData, {
+            stateCode: stateCode, 
+            style: (feature) => {
+                const zip = feature.properties.ZCTA5CE10;
+                const val = zipRevenue.get(zip);
+                return {
+                    fillColor: val ? colorScale(val).hex() : 'transparent', 
+                    weight: val ? 1 : 0, 
+                    opacity: 1,
+                    color: 'white',
+                    fillOpacity: val ? 0.7 : 0
+                };
+            },
+            onEachFeature: (feature, featureLayer) => {
+                const zip = feature.properties.ZCTA5CE10;
+                const val = zipRevenue.get(zip);
+                if (val) {
+                    featureLayer.bindPopup(`
+                        <div style="font-family:'IBM Plex Sans', sans-serif;">
+                            <div style="font-weight:700; color:#0A2418; font-size:1.1em;">Zip ${zip}</div>
+                            <div style="color:#3BB982; font-size:1.2em;">$${val.toLocaleString()}</div>
+                        </div>
+                    `);
+                    featureLayer.on('mouseover', function() { 
+                        this.setStyle({weight:2, color:'#333', fillOpacity: 0.9}); 
+                        this.bringToFront(); 
+                    });
+                    featureLayer.on('mouseout', function() { 
+                        geoJsonLayer.resetStyle(this); 
+                    }); 
+                }
+            }
+        });
+
+        polyLayerGroup.addLayer(geoJsonLayer);
+        
+        const selectedState = document.getElementById('stateFilter').value;
+        if (selectedState === stateCode && map) {
+            map.fitBounds(geoJsonLayer.getBounds());
+        }
+    }
+
+    function updateLegend(scale, max) {
+        if (legend) map.removeControl(legend);
+        legend = L.control({position: 'bottomright'});
+        legend.onAdd = function () {
+            const div = L.DomUtil.create('div', 'info legend');
+            const grades = [0, max * 0.2, max * 0.4, max * 0.6, max * 0.8, max];
+            div.innerHTML = '<div style="font-weight:bold; margin-bottom:5px; color:#0A2418;">Revenue</div>';
+            for (let i = 0; i < grades.length; i++) {
+                div.innerHTML +=
+                    '<div class="legend-item">' +
+                    '<i class="legend-color" style="background:' + scale(grades[i]).hex() + '"></i> ' +
+                    '$' + Math.round(grades[i]).toLocaleString() + (i === grades.length - 1 ? '+' : '') +
+                    '</div>';
+            }
+            return div;
+        };
+        legend.addTo(map);
+    }
+
+</script>
+</body>
+</html>
